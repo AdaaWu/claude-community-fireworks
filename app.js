@@ -1,53 +1,29 @@
 import {ApplauseDetector,features,clamp,dbToMeter,percentile} from './detection.js';
-import {FireworkShow} from './show.js';
+import {FireworkShow,planWave} from './show.js';
+import {FireworkRenderer} from './fireworks.js';
 const $=id=>document.getElementById(id);
-const canvas=$('fireworks'), stage=$('stage'), ctx=canvas.getContext('2d');
-const palette={
-  claude:['#f2ac91','#ffcf96','#ffedc4','#cd795f','#e5a0ae','#bda0dd'],
-  festival:['#ffdd8a','#ff8e9a','#89d8d1','#bba4ff','#fbb67f','#fff7dc'],
-  gold:['#ffd575','#eaa953','#fff3cb','#ffd99d','#d8ae6a'],
-  aurora:['#92e2d2','#96b9fb','#c4a5ff','#ffadc7','#d6f2ed']
-};
-let width=0,height=0,dpr=1,particles=[],rockets=[],stars=[],launchQueue=[],lastFrame=0;
+const canvas=$('fireworks'), stage=$('stage'), fireworks=new FireworkRenderer(canvas);
+let launchQueue=[],lastFrame=0;
 let energy=0,manualEnergy=0,manualUntil=0,lastSound=0;
 const show=new FireworkShow();
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 $('gentle').checked=Boolean(reducedMotion);
-const rand=(a,b)=>a+Math.random()*(b-a);
 function resize(){
   const rect=canvas.getBoundingClientRect();
-  width=rect.width;height=rect.height;dpr=Math.min(devicePixelRatio||1,2);
-  canvas.width=Math.max(1,Math.round(width*dpr));canvas.height=Math.max(1,Math.round(height*dpr));
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  stars=Array.from({length:Math.round(clamp(width/8,30,160))},()=>({x:Math.random()*width,y:Math.random()*height,r:rand(.4,1.2),a:rand(.08,.38)}));
+  fireworks.resize(rect.width,rect.height,Math.min(devicePixelRatio||1,2));
 }
 new ResizeObserver(resize).observe(stage);resize();
-function pickColor(){const p=palette[$('palette').value]||palette.claude;return p[Math.floor(Math.random()*p.length)]}
-function launch(large=false){
-  if(width<1||height<1||rockets.length>=18)return;
-  const side=Math.random()<.5;
-  const tx=rand(width*.1,width*.9);
-  const ty=rand(height*.12,height*.61);
-  const startX=clamp(tx+rand(-width*.2,width*.2),width*.05,width*.95);
-  rockets.push({x:startX,y:height+8,sx:startX,sy:height+8,tx,ty,t:0,duration:rand(.55,1.1),color:pickColor(),large,side});
-}
-function explode(x,y,color,large){
-  const gentle=$('gentle').checked;
-  const scale=Number($('intensity').value)/100;
-  const count=Math.floor((large?165:105)*scale*(gentle?.55:1));
-  const size=clamp(Math.min(width,height)/500,.65,1.65)*(large?1.45:1.1);
-  const ring=Math.random()>.65;
-  for(let i=0;i<count&&particles.length<2300;i++){
-    const angle=i/count*Math.PI*2+rand(-.08,.08),speed=(ring?rand(100,166):rand(42,185))*size;
-    particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,g:rand(17,42),age:0,life:rand(1.2,2.55),color:i%7===0?'#fff3c9':color,r:rand(.95,2.1),spark:i%8===0});
-  }
+function launch(shot){
+  fireworks.launch(shot,{palette:$('palette').value,density:Number($('intensity').value)/100,gentle:$('gentle').checked});
 }
 function queueBurst(level){
   const now=performance.now();
   const count=[0,1,4,8][level];
   const gentle=$('gentle').checked;
   const actual=gentle?Math.max(1,Math.ceil(count*.65)):count;
-  for(let i=0;i<actual&&launchQueue.length<24;i++)launchQueue.push({at:now+i*(level===3?200:level===2?250:0),large:level===3&&i%2===0});
+  planWave().slice(0,actual).forEach((shot,i)=>{
+    if(launchQueue.length<24)launchQueue.push({...shot,size:level===3&&i%2===0?'large':shot.size,at:now+i*(level===3?200:250)});
+  });
   manualEnergy=[0,.25,.65,1][level];manualUntil=now+(level===1?1400:level===2?2200:3000);
 }
 const barEls=[];
@@ -70,32 +46,10 @@ function updateStage(now){
 }
 function render(now){
   const dt=lastFrame?Math.min((now-lastFrame)/1000,.035):.016;lastFrame=now;
-  ctx.clearRect(0,0,width,height);
-  if(width&&height){
-    const beat=show.tick(now,{density:Number($('intensity').value)/100,gentle:$('gentle').checked});
-    if(beat){launch(beat.large&&Math.random()>.30);if(beat.extra&&Math.random()>.65&&rockets.length<12)launch(false)}
-    for(const s of stars){ctx.globalAlpha=s.a;ctx.fillStyle='#eed5c9';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}
-    ctx.globalAlpha=1;
-    for(let i=launchQueue.length-1;i>=0;i--)if(launchQueue[i].at<=now){launch(launchQueue[i].large);launchQueue.splice(i,1)}
-    for(let i=rockets.length-1;i>=0;i--){
-      const r=rockets[i];const ox=r.x,oy=r.y;r.t+=dt;
-      const t=Math.min(1,r.t/r.duration),ease=1-Math.pow(1-t,1.45);
-      r.x=r.sx+(r.tx-r.sx)*t;r.y=r.sy+(r.ty-r.sy)*ease;
-      ctx.globalAlpha=.7;ctx.strokeStyle=r.color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(ox,oy+8);ctx.lineTo(r.x,r.y);ctx.stroke();
-      if(t>=1){explode(r.x,r.y,r.color,r.large);rockets.splice(i,1)}
-    }
-    for(let i=particles.length-1;i>=0;i--){
-      const p=particles[i];p.age+=dt;
-      if(p.age>=p.life){particles.splice(i,1);continue}
-      const t=p.age/p.life;
-      const a=(1-t)**1.2*($('gentle').checked?.70:1);
-      const ox=p.x,oy=p.y;p.vx*=Math.pow(.62,dt);p.vy=p.vy*Math.pow(.62,dt)+p.g*dt;
-      p.x+=p.vx*dt;p.y+=p.vy*dt;
-      ctx.globalAlpha=a*.98;ctx.strokeStyle=p.color;ctx.lineWidth=p.r*Math.max(.5,1-t*.55);ctx.beginPath();ctx.moveTo(p.x-p.vx*.09,p.y-p.vy*.09);ctx.lineTo(p.x,p.y);ctx.stroke();
-      if(p.spark&&!$('gentle').checked){ctx.globalAlpha=a*.55;ctx.fillStyle='#fff9e5';ctx.beginPath();ctx.arc(ox,oy,p.r*.8,0,Math.PI*2);ctx.fill()}
-    }
-    ctx.globalAlpha=1;
-  }
+  const gentle=$('gentle').checked;
+  for(const shot of show.tick(now,{gentle})??[])launch(shot);
+  for(let i=launchQueue.length-1;i>=0;i--)if(launchQueue[i].at<=now){launch(launchQueue[i]);launchQueue.splice(i,1)}
+  fireworks.render(dt,{gentle});
   if(now-lastSound>320)energy*=.94;
   if(!lastStageUpdate||now-lastStageUpdate>85){updateStage(now);lastStageUpdate=now}
   requestAnimationFrame(render)
@@ -205,7 +159,7 @@ refreshDevices();
 for(const id of ['sensitivity','intensity'])$(id).addEventListener('input',()=>$(id+'Value').value=$(id).value+'%');
 $('resetSettings').addEventListener('click',()=>{$('sensitivity').value=60;$('intensity').value=100;$('sensitivityValue').value='60%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
 document.querySelectorAll('.manual').forEach(b=>b.addEventListener('click',()=>queueBurst(Number(b.dataset.level))));
-$('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));particles=[];rockets=[];launchQueue=[];manualEnergy=0;manualUntil=0;energy=0;ctx.clearRect(0,0,width,height)});
+$('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));launchQueue=[];manualEnergy=0;manualUntil=0;energy=0;fireworks.clear()});
 for(const [input,output] of [['editTitle','eventTitle'],['editHeadline','headline'],['editSubline','subline']])$(input).addEventListener('input',()=>$(output).textContent=$(input).value);
 async function toggleFullscreen(){
   if(document.fullscreenElement){await document.exitFullscreen();return}
