@@ -26,7 +26,7 @@ py -m http.server 8000 --directory dist
 
 1. 啟用麥克風並在現場安靜時校正環境音。
 2. 測試主持人說話和觀眾鼓掌，調整偵測靈敏度。
-3. 啟用掌聲自動施放。每次識別到掌聲（無論強弱）都會連續綻放。
+3. 啟用掌聲自動施放。每次識別到掌聲（無論強弱）都會一波接一波鋪滿畫面。
 4. 全螢幕投影。掌聲停止約 2.6 秒後，自動模式停止發射新煙火，畫面上的粒子自然消失。
 
 | 快捷鍵 | 用途 |
@@ -43,7 +43,9 @@ py -m http.server 8000 --directory dist
 
 - dist/index.html：舞台與控制台
 - dist/style.css：畫面設計與全螢幕
-- dist/app.js：麥克風、Canvas 煙火、控制項
+- dist/app.js：麥克風、控制項
+- dist/fireworks.js：Canvas 煙火樣式與繪製
+- dist/glow.js：WebGL2 光暈 shader，不支援時自動改用 Canvas 2D
 - dist/detection.js：音量與頻譜特徵辨識
 - dist/show.js：連續施放排程與掌聲收尾
 - tests/：Node.js 測試
@@ -51,6 +53,7 @@ py -m http.server 8000 --directory dist
 ```bash
 node tests/detection.test.mjs
 node tests/show.test.mjs
+node --test tests/volley.test.mjs
 ```
 
 請注意：掌聲辨識採啟發式特徵分析，現場講話、音樂、麥克風與環境音可能影響結果。務必先彩排；保留手動施放備援。
