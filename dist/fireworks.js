@@ -25,6 +25,19 @@ const forms = [
   'glitter', 'galaxy', 'heart', 'star', 'palm', 'butterfly', 'bouquet'
 ];
 
+// 吉祥物點陣，每格寬 1 高 2，兩側缺口是眼睛
+const MASCOT = [
+  '000111111111111000',
+  '000110111111011000',
+  '011111111111111110',
+  '000111111111111000',
+  '000010100001010000'
+];
+const MASCOT_COLOURS = ['#d97757', '#e08560', '#cf6a4a'];
+const MASCOT_Y = 0.43;
+const MASCOT_LIGHT = 0.5;
+const RISE = 0.8, LEAVE = 5.4, END = 7;
+
 function surface(canvas, width, height) {
   if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(width, height);
   const layer = canvas.cloneNode(false);
@@ -68,6 +81,9 @@ export class FireworkRenderer {
     this.light = surface(canvas, 1, 1);
     this.ink = this.light.getContext('2d');
     this.sky = surface(canvas, 1, 1);
+    this.frame = surface(canvas, 1, 1);
+    this.mascot = null;
+    this.title = 1;
     this.atlas = makeAtlas(canvas);
     this.pool = Array.from({ length: LIMIT }, spark);
     this.heads = new Int32Array(colours.length * 4);
@@ -85,6 +101,10 @@ export class FireworkRenderer {
 
   get count() {
     return this.n + this.rockets.length;
+  }
+
+  get mascotVisible() {
+    return Boolean(this.mascot) && this.mascot.age > RISE * 0.5 && this.mascot.age < LEAVE + 0.7;
   }
 
   resize(width, height, dpr = 1) {
@@ -110,8 +130,8 @@ export class FireworkRenderer {
       }
     }
     const scale = Math.min(1, 1450 / w, 930 / h);
-    this.light.width = this.sky.width = Math.max(1, Math.round(w * scale));
-    this.light.height = this.sky.height = Math.max(1, Math.round(h * scale));
+    this.light.width = this.sky.width = this.frame.width = Math.max(1, Math.round(w * scale));
+    this.light.height = this.sky.height = this.frame.height = Math.max(1, Math.round(h * scale));
     const sx = this.light.width / this.width;
     const sy = this.light.height / SKY;
     this.ink.setTransform(sx, 0, 0, sy, 0, 0);
@@ -138,6 +158,7 @@ export class FireworkRenderer {
   }
 
   clear() {
+    this.mascot = null;
     this.rockets.length = this.n = this.afterglow = 0;
     for (const ctx of [this.ctx, this.ink]) {
       if (!ctx) continue;
@@ -297,6 +318,79 @@ export class FireworkRenderer {
     if (!soft) this.sprite(x, y, scheme[0], 62 * r.scale, 0.46);
   }
 
+  showMascot(options = {}) {
+    if (!this.width || this.mascot) return;
+    const dots = [];
+    MASCOT.forEach((row, r) => [...row].forEach((cell, c) => {
+      if (cell === '0') return;
+      for (let sy = 0; sy < 6; sy++) for (let sx = 0; sx < 3; sx++) dots.push({
+        x: c + (sx + 0.5) / 3 - 9, y: r * 2 + (sy + 0.5) / 3 - 5,
+        wait: random(0, 0.35), phase: random(0, TAU), colour: MASCOT_COLOURS[Math.floor(Math.random() * 3)],
+        vx: random(-150, 150), vy: random(-190, 20), px: null, py: null
+      });
+    }));
+    this.mascot = { age: 0, dots, options, soft: options.gentle, burst: false, salutes: 0 };
+  }
+
+  // 火箭升空後炸開，火花聚成吉祥物，停留後散落
+  drawMascot(dt, gentle) {
+    const m = this.mascot, ink = this.ink, soft = gentle || m.soft;
+    m.age += dt;
+    if (m.age >= END) { this.mascot = null; return; }
+    const cx = this.width / 2, cy = SKY * MASCOT_Y;
+    if (m.age < RISE) {
+      const y = cy + (SKY - cy) * (1 - m.age / RISE) ** 1.5;
+      this.sprite(cx, y, 1, 34, soft ? 0.4 : 0.9);
+      return;
+    }
+    if (!m.burst) {
+      m.burst = true;
+      this.burst({ x: 0.5, y: MASCOT_Y, form: 'chrysanthemum', scheme: schemes.claude[0], scale: 1.9, density: 1.3, soft }, gentle);
+    }
+    // 停留時左右兩側放禮炮
+    while (m.salutes < 3 && m.age - RISE > m.salutes * 1.2) {
+      m.salutes++;
+      for (const x of [random(0.07, 0.17), random(0.83, 0.93)]) {
+        this.launch({ x, y: random(0.15, 0.5), size: 'medium' }, m.options);
+      }
+    }
+    const unit = Math.min(this.width * 0.56 / 18, SKY * 0.46 / 10);
+    const t = m.age - RISE;
+    const bob = -Math.abs(Math.sin(Math.max(0, t - 1.5) * 4.2)) * unit * 0.55 * (m.age < LEAVE ? 1 : 0);
+    const out = this.frame.getContext('2d');
+    out.setTransform(this.frame.width / this.width, 0, 0, this.frame.height / SKY, 0, 0);
+    out.globalCompositeOperation = 'copy';
+    out.globalAlpha = 1;
+    out.drawImage(this.light, 0, 0, this.width, SKY);
+    out.globalCompositeOperation = 'source-over';
+    const side = unit / 3 * 0.74;
+    for (const d of m.dots) {
+      const q = clamp((t - d.wait) / 0.9, 0, 1) - 1;
+      const k = 1 + 2.2 * q ** 3 + 1.2 * q ** 2;
+      const e = Math.max(0, m.age - LEAVE - d.wait);
+      const x = cx + d.x * unit * k + d.vx * e;
+      const y = cy + d.y * unit * k + bob + d.vy * e + 230 * e * e;
+      const twinkle = soft ? 0.7 : 0.88 + 0.12 * Math.sin(d.phase + m.age * 5);
+      const alpha = twinkle * Math.max(0, 1 - e / 1.2);
+      out.globalAlpha = alpha * MASCOT_LIGHT;
+      out.fillStyle = d.colour;
+      out.fillRect(x - side / 2, y - side / 2, side, side);
+      // 飛行與散落時在光軌圖層留下尾巴
+      if (d.px !== null && (q < -0.05 || e > 0)) {
+        ink.globalAlpha = alpha * 0.22;
+        ink.strokeStyle = d.colour;
+        ink.lineWidth = 1.2;
+        ink.beginPath();
+        ink.moveTo(d.px, d.py);
+        ink.lineTo(x, y);
+        ink.stroke();
+      }
+      d.px = x;
+      d.py = y;
+    }
+    m.drawn = true;
+  }
+
   sprite(x, y, colour, size, alpha) {
     this.ink.globalAlpha = alpha;
     this.ink.drawImage(this.atlas, colour * TILE, 0, TILE, TILE,
@@ -407,7 +501,7 @@ export class FireworkRenderer {
       this.frameTime += (dt - this.frameTime) * (1 - Math.exp(-dt * 2));
       if (this.frameTime > 0.019) this.quality = Math.max(0.32, this.quality - dt * 0.44);
       else if (this.frameTime < 0.0178) this.quality = Math.min(1, this.quality + dt * 0.065);
-      if (this.count || this.afterglow > 0) {
+      if (this.count || this.afterglow > 0 || this.mascot) {
         ink.globalCompositeOperation = 'destination-out';
         ink.globalAlpha = -Math.expm1(-dt * (gentle ? 8 : 5.3));
         ink.fillStyle = '#000';
@@ -415,13 +509,16 @@ export class FireworkRenderer {
         ink.globalCompositeOperation = 'lighter';
         this.fly(dt, gentle);
         this.particles(dt, gentle);
-        this.afterglow = this.count ? 1.45 : Math.max(0, this.afterglow - dt);
+        if (this.mascot) this.drawMascot(dt, gentle);
+        this.afterglow = this.count || this.mascot ? 1.45 : Math.max(0, this.afterglow - dt);
         if (!this.afterglow) ink.clearRect(0, 0, this.width, SKY);
       }
     }
+    const light = this.mascot?.drawn ? this.frame : this.light;
+    this.title = clamp(this.title + (this.mascotVisible ? -dt : dt) * 2, 0, 1);
     if (this.shader) {
       this.time += dt;
-      this.shader.draw(this.light, this.sky, this.time, gentle);
+      this.shader.draw(light, this.sky, this.time, gentle, this.title);
       return;
     }
     ctx.globalCompositeOperation = 'copy';
@@ -430,8 +527,8 @@ export class FireworkRenderer {
     if (this.count || this.afterglow) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = gentle ? 0.68 : 1;
-      ctx.drawImage(this.light, 0, 0, 1, 1);
-      ctx.globalAlpha = 1;
+      ctx.drawImage(light, 0, 0, 1, 1);
+      ctx.globalAlpha = this.title;
       ctx.globalCompositeOperation = 'destination-out';
       ctx.fillStyle = this.mask;
       ctx.fillRect(0, 0, 1, 1);

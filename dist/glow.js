@@ -11,11 +11,13 @@ precision highp float;
 in vec2 uv;
 out vec4 color;
 uniform sampler2D light,sky;
-uniform float time,soft;
+uniform float time,soft,title;
 vec3 glow(float lod){
   vec2 r=.75*exp2(lod)/vec2(textureSize(light,0));
-  return .25*(textureLod(light,uv+r,lod).rgb+textureLod(light,uv-r,lod).rgb
+  vec3 sum=.25*(textureLod(light,uv+r,lod).rgb+textureLod(light,uv-r,lod).rgb
     +textureLod(light,uv+vec2(r.x,-r.y),lod).rgb+textureLod(light,uv+vec2(-r.x,r.y),lod).rgb);
+  // 扣掉光軌淡出後殘留的最低亮度
+  return max(sum-.026,0.);
 }
 void main(){
   // 邊緣輕微色散，像透過鏡頭看煙火
@@ -24,14 +26,14 @@ void main(){
   float peak=max(core.r,max(core.g,core.b));
   core*=smoothstep(.025,.11,peak);
   vec3 bloom=glow(2.)*.55+glow(3.)*.6+glow(4.)*.65+glow(5.)*.6+glow(6.)*.5;
-  bloom=max(bloom-.012,0.);
+  bloom*=mix(.4,1.,title);
   vec3 c=core*1.75+bloom*mix(1.25,.5,soft);
   float grey=dot(c,vec3(.299,.587,.114));
   c=max(mix(vec3(grey),c,1.45),0.);
   c=1.-exp(-c*mix(1.5,.9,soft));
   // 中央標題後方壓低亮度
-  float title=1.-smoothstep(.25,1.,length((uv-vec2(.5,.5))/vec2(.36,.3)));
-  c*=1.-.6*title;
+  float center=1.-smoothstep(.25,1.,length((uv-vec2(.5,.5))/vec2(.36,.3)));
+  c*=1.-.6*center*title;
   float twinkle=mix(.7+.3*sin(time*1.7+uv.x*90.+uv.y*57.),.8,soft);
   c+=texture(sky,uv).rgb*twinkle;
   color=vec4(c,max(c.r,max(c.g,c.b))*.6);
@@ -69,6 +71,7 @@ export class GlowPass{
       return texture;
     });
     this.time=gl.getUniformLocation(program,'time');
+    this.title=gl.getUniformLocation(program,'title');
     this.soft=gl.getUniformLocation(program,'soft');
     this.skyReady=false;
   }
@@ -78,13 +81,14 @@ export class GlowPass{
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
   }
   resize(){this.skyReady=false}
-  draw(light,sky,time,gentle){
+  draw(light,sky,time,gentle,title){
     const gl=this.gl;
     if(gl.isContextLost())return;
     if(!this.skyReady){this.upload(1,sky);this.skyReady=true}
     this.upload(0,light);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1f(this.time,time);
+    gl.uniform1f(this.title,title);
     gl.uniform1f(this.soft,gentle?1:0);
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     gl.drawArrays(gl.TRIANGLES,0,3);
