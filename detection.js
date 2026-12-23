@@ -27,24 +27,31 @@ export function features(wave, spectrum, sampleRate, fftSize) {
 }
 export class ApplauseDetector{
   constructor(){this.reset()}
-  reset(){this.ambient=-57;this.prev=-80;this.envelope=-80;this.last=null;this.hits=[];this.broadTime=0;this.strength=0;}
-  setAmbient(db){this.ambient=clamp(db,-87,-15);this.hits=[];this.broadTime=0;this.strength=0}
+  reset(){this.ambient=-57;this.prev=-80;this.envelope=-80;this.last=null;this.hits=[];this.recent=[];this.strength=0;}
+  setAmbient(db){this.ambient=clamp(db,-87,-15);this.hits=[];this.recent=[];this.strength=0}
   threshold(sensitivity){return clamp(this.ambient+19-14*sensitivity/100,-64,-8)}
   update(f,now,sensitivity){
     const dt=this.last===null?32:clamp(now-this.last,10,160);
     this.last=now;
     const threshold=this.threshold(sensitivity);
     const loud=f.db>threshold;
-    const minHigh=.21-.07*sensitivity/100;
-    const broad=f.highRatio>minHigh && f.lowRatio<.72 && f.flatness>.015;
+    const broad=f.highRatio>.10-.06*sensitivity/100 && f.lowRatio<.84 && f.flatness>.015;
     const onset=f.db-this.prev>4 || f.db-this.envelope>8;
     if(loud&&broad&&onset&&(!this.hits.length||now-this.hits[this.hits.length-1]>85))this.hits.push(now);
-    this.hits=this.hits.filter(t=>now-t<900);
-    this.broadTime=clamp(this.broadTime+(loud&&broad?dt:-dt*1.6),0,700);
-    // Repeated impulses or sustained broadband sound are characteristic of applause.
-    const candidate=loud&&broad&&(onset||this.hits.length>=1||this.broadTime>240);
-    const confidence=clamp((this.hits.length*.20)+(this.broadTime/700*.48)+(candidate?.3:0),0,1);
-    const qualified=confidence>=.45&&loud&&broad;
+    this.hits=this.hits.filter(t=>now-t<1000);
+    // 看最近 1 秒整體：講話以低頻人聲為主，掌聲幾乎都是寬頻聲
+    if(loud)this.recent.push({at:now,dt,broad,low:f.lowRatio,voiced:f.lowRatio>.9});
+    this.recent=this.recent.filter(r=>now-r.at<1000);
+    const time=key=>this.recent.reduce((sum,r)=>sum+(r[key]?r.dt:0),0);
+    const broadTime=time('broad'),voicedTime=time('voiced');
+    // 講話在低頻母音與高頻氣音間來回跳，掌聲的音色穩定
+    const count=this.recent.length||1;
+    const mean=this.recent.reduce((sum,r)=>sum+r.low,0)/count;
+    const spread=Math.sqrt(this.recent.reduce((sum,r)=>sum+(r.low-mean)**2,0)/count);
+    const speechLike=voicedTime>.1*(voicedTime+broadTime)||spread>.21;
+    const enough=this.hits.length>=3||broadTime>=600;
+    const confidence=speechLike?0:clamp(this.hits.length*.15+broadTime/700*.5,0,1);
+    const qualified=loud&&broad&&enough&&!speechLike;
     const volume=clamp((f.db-threshold)/25,0,1);
     const target=qualified?clamp(.23+volume*.65+confidence*.12,0,1):0;
     this.strength+=(target-this.strength)*(target>this.strength?.65:.14);
