@@ -3,7 +3,7 @@ import {FireworkShow,planWave} from './show.js';
 import {FireworkRenderer} from './fireworks.js';
 const $=id=>document.getElementById(id);
 const canvas=$('fireworks'), stage=$('stage'), fireworks=new FireworkRenderer(canvas);
-let launchQueue=[],lastFrame=0;
+let launchQueue=[],lastFrame=0,finaleAt=0;
 let energy=0,manualEnergy=0,manualUntil=0,lastSound=0;
 const show=new FireworkShow();
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -13,8 +13,11 @@ function resize(){
   fireworks.resize(rect.width,rect.height,Math.min(devicePixelRatio||1,2));
 }
 new ResizeObserver(resize).observe(stage);resize();
+function effectOptions(){
+  return {palette:$('palette').value,density:Number($('intensity').value)/100,gentle:$('gentle').checked};
+}
 function launch(shot){
-  fireworks.launch(shot,{palette:$('palette').value,density:Number($('intensity').value)/100,gentle:$('gentle').checked});
+  fireworks.launch(shot,effectOptions());
 }
 function queueBurst(level){
   const now=performance.now();
@@ -24,6 +27,7 @@ function queueBurst(level){
   planWave().slice(0,actual).forEach((shot,i)=>{
     if(launchQueue.length<24)launchQueue.push({...shot,size:level===3&&i%2===0?'large':shot.size,at:now+i*(level===3?200:250)});
   });
+  if(level===3)finaleAt=now+3000;
   manualEnergy=[0,.25,.65,1][level];manualUntil=now+(level===1?1400:level===2?2200:3000);
 }
 const barEls=[];
@@ -49,7 +53,9 @@ function render(now){
   const gentle=$('gentle').checked;
   for(const shot of show.tick(now,{gentle})??[])launch(shot);
   for(let i=launchQueue.length-1;i>=0;i--)if(launchQueue[i].at<=now){launch(launchQueue[i]);launchQueue.splice(i,1)}
+  if(finaleAt&&now>=finaleAt){finaleAt=0;fireworks.showMascot(effectOptions())}
   fireworks.render(dt,{gentle});
+  stage.classList.toggle('finale',fireworks.mascotVisible);
   if(now-lastSound>320)energy*=.94;
   if(!lastStageUpdate||now-lastStageUpdate>85){updateStage(now);lastStageUpdate=now}
   requestAnimationFrame(render)
@@ -169,7 +175,7 @@ refreshDevices();
 for(const id of ['sensitivity','intensity'])$(id).addEventListener('input',()=>$(id+'Value').value=$(id).value+'%');
 $('resetSettings').addEventListener('click',()=>{$('sensitivity').value=10;$('intensity').value=100;$('sensitivityValue').value='10%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
 document.querySelectorAll('.manual').forEach(b=>b.addEventListener('click',()=>queueBurst(Number(b.dataset.level))));
-$('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));launchQueue=[];manualEnergy=0;manualUntil=0;energy=0;fireworks.clear()});
+$('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));launchQueue=[];finaleAt=0;manualEnergy=0;manualUntil=0;energy=0;fireworks.clear()});
 for(const [input,output] of [['editTitle','eventTitle'],['editHeadline','headline'],['editSubline','subline']])$(input).addEventListener('input',()=>$(output).textContent=$(input).value);
 async function toggleFullscreen(){
   if(document.fullscreenElement){await document.exitFullscreen();return}
