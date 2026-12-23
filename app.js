@@ -167,7 +167,7 @@ $('inputDevice').addEventListener('change',async()=>{if(stream){await stopMic(tr
 navigator.mediaDevices?.addEventListener?.('devicechange',refreshDevices);
 refreshDevices();
 for(const id of ['sensitivity','intensity'])$(id).addEventListener('input',()=>$(id+'Value').value=$(id).value+'%');
-$('resetSettings').addEventListener('click',()=>{$('sensitivity').value=60;$('intensity').value=100;$('sensitivityValue').value='60%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
+$('resetSettings').addEventListener('click',()=>{$('sensitivity').value=10;$('intensity').value=100;$('sensitivityValue').value='10%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
 document.querySelectorAll('.manual').forEach(b=>b.addEventListener('click',()=>queueBurst(Number(b.dataset.level))));
 $('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));launchQueue=[];manualEnergy=0;manualUntil=0;energy=0;fireworks.clear()});
 for(const [input,output] of [['editTitle','eventTitle'],['editHeadline','headline'],['editSubline','subline']])$(input).addEventListener('input',()=>$(output).textContent=$(input).value);
