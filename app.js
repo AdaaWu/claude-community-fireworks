@@ -101,16 +101,17 @@ async function startMic(){
     const id=$('inputDevice').value;
     const C=window.AudioContext||window.webkitAudioContext;
     context=new C();
-    await context.resume();
+    resumeAudio();
     stream=await navigator.mediaDevices.getUserMedia({audio:{...(id?{deviceId:{exact:id}}:{}),echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1},video:false});
+    resumeAudio();
     source=context.createMediaStreamSource(stream);
     analyser=context.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.16;
     source.connect(analyser); // Deliberately do not connect to the speakers.
     stream.getAudioTracks().forEach(track=>track.addEventListener('ended',()=>{stopMic(true);message('音訊輸入已中斷。請重新啟用麥克風。',true)}));
     detector.reset();const wave=new Float32Array(analyser.fftSize),spec=new Float32Array(analyser.frequencyBinCount);
     processing=setInterval(()=>processAudio(wave,spec),32);
-    message('麥克風已連線。請在安靜時校正約 3 秒，再啟用自動施放。');
     await refreshDevices();
+    startCalibration(true);
   }catch(e){
     await stopMic(true);
     message(e.name==='NotAllowedError'?'麥克風權限未取得。請檢查瀏覽器網址列的權限設定，再試一次。':e.name==='NotFoundError'?'找不到麥克風，請確認音訊輸入裝置。':'麥克風啟用失敗：'+(e.message||e.name),true)
@@ -118,6 +119,12 @@ async function startMic(){
 }
 function processAudio(wave,spec){
   if(!analyser||!context)return;
+  // 音訊尚未啟動時讀到的都是靜音，等啟動後才開始校正
+  if(context.state!=='running'){
+    if(calibration)calibration.end=performance.now()+3000;
+    message('請點一下畫面或按任意鍵，啟動聲音偵測。');return
+  }
+  if(calibration&&!calibration.values.length)message('請保持安靜 3 秒，讓系統量測現場背景音。');
   analyser.getFloatTimeDomainData(wave);analyser.getFloatFrequencyData(spec);
   const f=features(wave,spec,context.sampleRate,analyser.fftSize),now=performance.now();
   lastReading=f;
@@ -133,9 +140,10 @@ function processAudio(wave,spec){
     $('classification').textContent='環境音校正中';
     energy=0;
     if(left<=0){
-      const ambient=percentile(calibration.values,.75);detector.setAmbient(ambient);calibration=null;
+      const ambient=percentile(calibration.values,.75),arm=calibration.arm;detector.setAmbient(ambient);calibration=null;
       $('calibrate').textContent='校正環境音';refreshConnection();
-      message('校正完成：環境音 '+ambient.toFixed(1)+' dBFS。請先測試講話與掌聲，再開啟自動施放。')
+      if(arm)$('armed').checked=true;
+      message('校正完成：環境音 '+ambient.toFixed(1)+' dBFS。'+(arm?'掌聲自動施放已開啟。':'請先測試講話與掌聲，再開啟自動施放。'))
     }
     return;
   }
@@ -144,11 +152,13 @@ function processAudio(wave,spec){
   if($('armed').checked&&reading.qualified)show.triggerApplause(reading.level,now);
 }
 $('micToggle').addEventListener('click',()=>stream?stopMic():startMic());
-$('calibrate').addEventListener('click',()=>{
+// 量測 3 秒環境音，arm 為 true 時校正完自動開啟掌聲施放
+function startCalibration(arm=false){
   if(!stream||calibration)return;
-  $('armed').checked=false;show.cancelApplause();calibration={end:performance.now()+3000,values:[]};refreshConnection();
+  $('armed').checked=false;show.cancelApplause();calibration={end:performance.now()+3000,values:[],arm};refreshConnection();
   message('請保持安靜 3 秒，讓系統量測現場背景音。')
-});
+}
+$('calibrate').addEventListener('click',()=>startCalibration());
 $('armed').addEventListener('change',()=>{
   if($('armed').checked){message('自動施放已啟用。掌聲持續時煙火會連續綻放，掌聲停止後逐漸收尾。')}
   else {show.cancelApplause();message('自動施放已暫停，麥克風仍可用於測試。')}
@@ -178,6 +188,10 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='f'){e.preventDefault();toggleFullscreen()}
   if(e.key==='Escape'&&stage.classList.contains('fullscreen-fallback'))toggleFullscreen()
 });
+// 瀏覽器要求使用者先互動才會播放音訊，首次點擊或按鍵時補上
+function resumeAudio(){if(context&&context.state==='suspended')context.resume().catch(()=>{})}
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,resumeAudio,{capture:true});
 window.addEventListener('pagehide',()=>{stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{})});
 refreshConnection();
+startMic();
 requestAnimationFrame(render);
