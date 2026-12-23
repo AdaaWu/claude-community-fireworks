@@ -53,7 +53,7 @@ py -m http.server 8000 --directory dist
 ```bash
 node tests/detection.test.mjs
 node tests/show.test.mjs
-node --test tests/volley.test.mjs
+node --test tests/volley.test.mjs tests/speech.test.mjs
 ```
 
 請注意：掌聲辨識採啟發式特徵分析，現場講話、音樂、麥克風與環境音可能影響結果。務必先彩排；保留手動施放備援。

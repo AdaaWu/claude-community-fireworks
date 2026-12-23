@@ -1,1 +1,1 @@
-{"name":"claude-community-applause-fireworks","version":"1.2.0","private":true,"type":"module","scripts":{"test":"node tests/detection.test.mjs && node tests/show.test.mjs && node --test tests/volley.test.mjs"}}
+{"name":"claude-community-applause-fireworks","version":"1.2.0","private":true,"type":"module","scripts":{"test":"node tests/detection.test.mjs && node tests/show.test.mjs && node --test tests/volley.test.mjs tests/speech.test.mjs"}}
