@@ -76,7 +76,7 @@ export class ApplauseDetector{
     this.frames.push({at:now,dt,loud,db:f.db,low:f.lowRatio,bands:f.bands,crest:f.crest,flatness:f.flatness,onset:loud&&f.db-this.prev>4});
     this.frames=this.frames.filter(r=>now-r.at<WINDOW_MS);
     // 靈敏度越高，判定為掌聲所需的分數越低
-    const applauseLike=loud&&applauseScore(this.frames)>2+(60-sensitivity)/40;
+    const applauseLike=loud&&applauseScore(this.frames)>Math.max(.8,3.5-.035*sensitivity);
     const enough=this.hits.length>=3||broadTime>=600;
     const confidence=speechLike?0:clamp(this.hits.length*.15+broadTime/700*.5,0,1);
     const qualified=loud&&broad&&enough&&!speechLike&&applauseLike;
