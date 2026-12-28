@@ -1,0 +1,36 @@
+name: macOS Apple Silicon App
+on:
+  push:
+    branches: ['fix/solo-applause-macos']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run package:mac
+      - name: Sign and validate local testing bundle
+        run: |
+          APP="build/Claude Fireworks-darwin-arm64/Claude Fireworks.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$APP/Contents/Info.plist"
+          file "$APP/Contents/MacOS/Claude Fireworks" | grep arm64
+          mkdir -p build/artifact
+          ditto -c -k --sequesterRsrc --keepParent "$APP" build/artifact/Claude-Fireworks-1.3.0-mac-arm64.zip
+          shasum -a 256 build/artifact/Claude-Fireworks-1.3.0-mac-arm64.zip > build/artifact/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claude-Fireworks-mac-arm64
+          path: build/artifact/
+          if-no-files-found: error
+          retention-days: 14

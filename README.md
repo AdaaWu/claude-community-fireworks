@@ -57,3 +57,12 @@ node --test tests/volley.test.mjs tests/speech.test.mjs
 ```
 
 請注意：掌聲辨識採啟發式特徵分析，現場講話、音樂、麥克風與環境音可能影響結果。務必先彩排；保留手動施放備援。
+
+## 1.3.0 測試版：單人掌聲與 macOS App
+
+- 單人：短促脈衝三次、相隔 120–750ms，與持續群體掌聲分開偵測。
+- 以音訊週期性輔助排除語音；仍需用實際麥克風與場地校準，並非語音／掌聲完美分類器。
+- 預設靈敏度 60%。偵測診斷可查看門檻、脈衝數、週期性、群體分數、人聲及降噪狀態。
+- 本機開發：Node 24、`npm ci`、`npm test`、`npm run app`。
+- Apple Silicon：在 macOS 執行 `npm run package:mac`，輸出於 build/。GitHub Actions 的 macOS Apple Silicon App 工作流程會建立、ad-hoc 簽署、驗證並壓縮測試版 .app；不是 Developer ID 公證發行版。
+- 實機驗收：靜音校正 3 秒，單人正常連拍、輕拍、慢拍各 10 組；正常說話 60 秒並多次說「方向不對」；鍵盤與單次撞擊不應觸發；測試講者仍在說話時群體鼓掌。保留手動施放。合成特徵測試及打包驗證不代表實際收音已驗收。

@@ -1,1 +1,16 @@
-{"name":"claude-community-applause-fireworks","version":"1.2.0","private":true,"type":"module","scripts":{"test":"node tests/detection.test.mjs && node tests/show.test.mjs && node --test tests/volley.test.mjs tests/speech.test.mjs"}}
+{
+  "name": "claude-community-applause-fireworks",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/detection.test.mjs && node tests/show.test.mjs && node --test tests/volley.test.mjs tests/speech.test.mjs tests/solo.test.mjs",
+    "app": "electron .",
+    "package:mac": "electron-packager . \"Claude Fireworks\" --platform=darwin --arch=arm64 --out=build --overwrite --app-bundle-id=com.sunnycade.claudefireworks --extend-info=desktop/Info.plist --ignore=^/tests --ignore=^/build --ignore=^/\\.github"
+  },
+  "main": "desktop/main.cjs",
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}

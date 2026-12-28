@@ -26,12 +26,13 @@
  <div class="audio-meter"><div class="meter-label"><span>即時音量</span><strong id="dbText">— dBFS</strong></div><div class="meter-track" role="meter" aria-label="麥克風音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="micMeter"><div id="meterFill"></div><div id="thresholdMarker"></div></div><div class="meter-scale"><span>安靜</span><span>一般</span><span>熱烈</span></div></div>
  <div class="mic-actions"><button class="button primary" id="micToggle"><span>◉</span> 啟用麥克風</button><button class="button secondary" id="calibrate" disabled>校正環境音</button></div>
  <label class="field mic-field"><span>音訊輸入</span><select id="inputDevice" aria-label="音訊輸入"><option value="">系統預設麥克風</option></select></label>
+ <details><summary>偵測診斷</summary><small id="audioDebug">尚未接收音訊</small></details>
  <p id="audioMessage" class="notice" aria-live="polite">允許麥克風權限後即可偵測。音訊不錄製、不上傳。</p>
  <div class="switch-row"><div><strong>掌聲自動施放</strong><small>任何強度的掌聲都會連續綻放，自動收尾</small></div><label class="switch"><input type="checkbox" id="armed" disabled aria-label="掌聲自動施放"><span></span></label></div>
  </section>
  <section class="panel">
  <div class="section-heading"><h3><span class="section-icon">≋</span> 偵測與效果</h3><button class="text-button" id="resetSettings">重設</button></div>
- <div class="slider-row"><label for="sensitivity">偵測靈敏度</label><output id="sensitivityValue">10%</output></div><input id="sensitivity" type="range" min="0" max="100" value="10"><div class="range-labels"><span>低 · 較少誤觸</span><span>高 · 輕聲也可</span></div>
+ <div class="slider-row"><label for="sensitivity">偵測靈敏度</label><output id="sensitivityValue">60%</output></div><input id="sensitivity" type="range" min="0" max="100" value="60"><div class="range-labels"><span>低 · 較少誤觸</span><span>高 · 輕聲也可</span></div>
  <div class="slider-row"><label for="intensity">煙火密度</label><output id="intensityValue">100%</output></div><input id="intensity" type="range" min="35" max="130" value="100"><div class="range-labels"><span>柔和</span><span>盛大</span></div>
  <label class="field"><span>煙火配色</span><select id="palette"><option value="claude">Claude 暖橙金</option><option value="festival">繽紛慶典</option><option value="gold">璀璨金色</option><option value="aurora">極光夢境</option></select></label>
  <div class="switch-row"><div><strong>柔和動畫</strong><small>降低粒子量與亮度</small></div><label class="switch"><input type="checkbox" id="gentle" aria-label="柔和動畫"><span></span></label></div>

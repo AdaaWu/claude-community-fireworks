@@ -65,7 +65,7 @@ let stream=null,context=null,source=null,analyser=null,processing=0,connecting=f
 const detector=new ApplauseDetector();
 function message(text,error=false){$('audioMessage').textContent=text;$('audioMessage').classList.toggle('error',error)}
 function resetMeter(){
-  $('dbText').textContent='— dBFS';$('meterFill').style.width='0%';$('micMeter').setAttribute('aria-valuenow','0');$('thresholdMarker').style.opacity='0';$('classification').textContent='等待啟用';energy=0;
+  $('dbText').textContent='— dBFS';$('meterFill').style.width='0%';$('micMeter').setAttribute('aria-valuenow','0');$('thresholdMarker').style.opacity='0';$('classification').textContent='等待啟用';$('audioDebug').textContent='尚未接收音訊';energy=0;
 }
 function refreshConnection(){
   const active=Boolean(stream);
@@ -136,6 +136,11 @@ function processAudio(wave,spec){
   lastReading=f;
   const reading=detector.update(f,now,Number($('sensitivity').value));
   const meter=dbToMeter(f.db);
+  if(!$('audioDebug').lastUpdate||now-$('audioDebug').lastUpdate>160){
+    const settings=stream?.getAudioTracks()[0]?.getSettings?.()??{};
+    $('audioDebug').textContent=`門檻 ${reading.threshold.toFixed(1)} dBFS · 連拍 ${reading.pulseCount} · 週期性 ${f.periodicity.toFixed(2)} · 群體分數 ${Number.isFinite(reading.score)?reading.score.toFixed(2):'—'} · 人聲 ${Math.round(reading.voicedTime)}ms · 降噪 ${settings.noiseSuppression===false?'關':settings.noiseSuppression===true?'開':'未知'}`;
+    $('audioDebug').lastUpdate=now;
+  }
   $('dbText').textContent=(f.db<=-99?'≤ −99':f.db.toFixed(1))+' dBFS';
   $('meterFill').style.width=meter+'%';$('micMeter').setAttribute('aria-valuenow',String(Math.round(meter)));
   $('thresholdMarker').style.left=dbToMeter(reading.threshold)+'%';$('thresholdMarker').style.opacity='1';
@@ -173,7 +178,7 @@ $('inputDevice').addEventListener('change',async()=>{if(stream){await stopMic(tr
 navigator.mediaDevices?.addEventListener?.('devicechange',refreshDevices);
 refreshDevices();
 for(const id of ['sensitivity','intensity'])$(id).addEventListener('input',()=>$(id+'Value').value=$(id).value+'%');
-$('resetSettings').addEventListener('click',()=>{$('sensitivity').value=10;$('intensity').value=100;$('sensitivityValue').value='10%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
+$('resetSettings').addEventListener('click',()=>{$('sensitivity').value=60;$('intensity').value=100;$('sensitivityValue').value='60%';$('intensityValue').value='100%';$('palette').value='claude';$('gentle').checked=Boolean(reducedMotion)});
 document.querySelectorAll('.manual').forEach(b=>b.addEventListener('click',()=>queueBurst(Number(b.dataset.level))));
 $('clear').addEventListener('click',()=>{show.stop();$('armed').checked=false;if(stream)$('armed').dispatchEvent(new Event('change'));launchQueue=[];finaleAt=0;manualEnergy=0;manualUntil=0;energy=0;fireworks.clear()});
 for(const [input,output] of [['editTitle','eventTitle'],['editHeadline','headline'],['editSubline','subline']])$(input).addEventListener('input',()=>$(output).textContent=$(input).value);
